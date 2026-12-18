@@ -31,11 +31,31 @@ export class MonochromeProvider implements QobuzProvider {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), Math.max(this.config.requestTimeoutMs, 10000));
       try {
-        const response = await fetch(url, { headers: { accept: 'application/json' }, signal: controller.signal });
-        let body: unknown;
-        try { body = await response.json(); } catch { throw new UpstreamError(502, 'Monochrome returned invalid JSON'); }
-        if (!response.ok) throw new UpstreamError(response.status === 404 ? 404 : 502, 'Monochrome request failed');
-        return body;
+        const response = await fetch(url, {
+  headers: {
+    accept: 'application/json',
+    'user-agent': 'Mozilla/5.0'
+  },
+  signal: controller.signal
+});
+
+const responseText = await response.text();
+
+if (!response.ok) {
+  throw new UpstreamError(
+    502,
+    `Monochrome HTTP ${response.status}: ${responseText.slice(0, 200)}`
+  );
+}
+
+try {
+  return JSON.parse(responseText);
+} catch {
+  throw new UpstreamError(
+    502,
+    `Monochrome invalid JSON: ${responseText.slice(0, 200)}`
+  );
+}
       } catch (error) {
         lastError = error;
         if (error instanceof UpstreamError && error.status < 500) throw error;
